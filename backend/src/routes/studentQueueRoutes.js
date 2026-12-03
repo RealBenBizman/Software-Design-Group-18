@@ -1,260 +1,253 @@
-
 import express from "express";
-import { store } from "../data/store.js";
-import { insertByPriority } from "../utils/queueOrder.js";
+import {store} from "../data/store.js";
+import { sortByPriority } from "../utils/queueOrder.js";
+import { estimateWait } from "../utils/waitTime.js";
+import { suggestShorterWait } from "../utils/SuggestService.js";
+import {recordQueueJoined,recordQueueFinished} from "../services/queueActivity.js";
+import {createQueueNotification,notifyAlmostReady} from "../services/notificationService.js";
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
-import {
-    recordQueueJoined,
-    recordQueueFinished
-} from "../services/queueActivity.js";
+
 
 const router = express.Router();
-
 router.use(requireAuth, requireRole("student"));
 
-// Validate service ID.
-function isValidServiceID(serviceID) {
-    return Number.isSafeInteger(serviceID) && serviceID > 0;
-}
-
-// Find a service.
-function getService(serviceID) {
-    return store.services.find(
-        (service) => service.id === serviceID
-    );
-}
-
-// Find a student's active queue entry.
-function findActiveEntry(userID) {
-    for (const [serviceID, queue] of Object.entries(store.queues)) {
-        const entry = queue.find(
-            (item) => item.userId === userID
-        );
-
-        if (entry) {
-            return {
-                serviceID: Number(serviceID),
-                entry,
-                queue
-            };
-        }
+ function getService(serviceID)
+ {
+  return store.services.find((service)=> service.id === serviceID);
+ }
+ function getQueue(serviceID)
+ {
+  if(!store.queues[serviceID])
+  {
+    store.queues[serviceID]=[];
+  }return store.queues[serviceID];
+ }
+ function findUserActiveQueueEntry(userId)
+ {
+  for(const[svcKey,queue] of Object.entries(store.queues))
+  {
+    const index = queue.findIndex((entry)=>entry.userId===userId);
+    if(index!== -1)
+    {
+      return{
+        serviceID: Number(svcKey),
+        queue,
+        index,
+        entry: queue[index]
+      };
     }
+  }
+return null;
+ }
+ function buildServiceWaitList()
+ {
+  return store.services.map((svc)=> {
+    const queue=store.queues[svc.id] || [];
+    const people=queue.length;
+    const waitMinutes=people* (svc.expectedDuration ?? 5);
 
-    return null;
-}
-
-// GET /api/queue/services
-// Retrieve services and estimated wait times.
-router.get("/services", (req, res) => {
-    const services = store.services.map((service) => {
-        const queue = store.queues[service.id] || [];
-
-        return {
-            ...service,
-            people: queue.length,
-            waitMinutes: queue.length * service.expectedDuration
-        };
-    });
-
-    return res.json({
-        success: true,
-        services
-    });
-});
-
-// POST /api/queue/join
-// Join a service queue.
-router.post("/join", (req, res) => {
-    const { serviceID, priority } = req.body;
-    const userID = req.user.id;
-
-    if (!isValidServiceID(serviceID)) {
-        return res.status(400).json({
-            success: false,
-            message: "A valid serviceID is required."
-        });
-    }
-
-    const service = getService(serviceID);
-
-    if (!service) {
-        return res.status(404).json({
-            success: false,
-            message: "Could not find service."
-        });
-    }
-
-    if (!service.open) {
-        return res.status(409).json({
-            success: false,
-            message: "This service is currently closed."
-        });
-    }
-
-    // Students cannot assign themselves elevated priority.
-    if (
-        priority !== undefined &&
-        priority !== "Standard" &&
-        priority !== "normal"
-    ) {
-        return res.status(400).json({
-            success: false,
-            message: "Students cannot assign elevated priority."
-        });
-    }
-
-    // Prevent joining multiple queues simultaneously.
-    if (findActiveEntry(userID)) {
-        return res.status(409).json({
-            success: false,
-            message: "You already have an active queue entry."
-        });
-    }
-
-    const joinTime = new Date().toISOString();
-
-    const entry = {
-        id: store.nextQueueEntryId++,
-        userId: userID,
-        name: `${req.user.firstName} ${req.user.lastName}`.trim(),
-        joined: new Date().toLocaleTimeString(),
-        joinedAt: joinTime,
-        status: "waiting",
-        priority: "normal"
+    return{
+      ...svc,
+      serviceID:svc.id,
+      serviceName:svc.name,
+      people,
+      waitMinutes,
     };
+  });
+ }
+ function buildStudentQueuePayload(service,queue,entry,user)
+ {
+  const index=queue.findIndex((item)=>item.id===entry.id);
+  const aheadPeople=Math.max(index,0);
+  const position=aheadPeople +1;
+  const estWaitMinutes=estimateWait(position,service.expectedDuration);
+  const fullName=`${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
 
-    // Create the queue if it does not exist.
-    if (!store.queues[serviceID]) {
-        store.queues[serviceID] = [];
+  return {
+    entryID:entry.id,
+    queueID: entry.id,
+    userID:user.id,
+    userName:fullName || entry.name,
+    serviceID:service.id,
+    serviceName:service.name,
+    priority:entry.priority==="high" ? "High" : "Standard",
+    joinedAt: entry.joinedAt ||entry.joined,
+    position,
+    aheadPeople,
+    estWaitMinutes,
+    queueStatus: entry.status
+
+  };
+ }
+
+
+router.get("/services", async (req,res) =>{
+  try{
+    const services=buildServiceWaitList()
+    return res.json({
+      success:true,
+      services
+    });
+  } catch(error){
+    console.error("Error getting services:",error);
+    return res
+    .status(500)
+    .json({success: false, message:"Database error getting services."});
+  }
+});
+router.post("/join",(req,res)=>{
+  const{serviceID, priority ="Standard"}=req.body;
+  const userId=req.user.id;
+
+  if(!Number.isInteger(serviceID) || serviceID <=0){
+    return res
+    .status(400)
+    .json({success:false, message: "Valid serviceID is required."});
+  }
+  if( priority !=="Standard")
+  {
+    return res.status(400)
+    .json({success: false, message:"Error: Invalid priority value."});
+  }
+
+    const service=getService(serviceID);
+    
+    if(!service)
+    {
+      return res
+      .status(404)
+      .json({success:false, message:"Error: Couldn't find service."});
     }
+    if (service.open === false)
+    {
+      return res
+      .status(409)
+      .json({ success: false, message: "Error: This queue is closed."});
+    }
+    const existing=findUserActiveQueueEntry(userId);
+      if(existing)
+      {
+        return res.status(409).json({
+          success: false,
+          message: "You already have an active entry in the queue.",
+        });
+      }
 
-    const queue = store.queues[serviceID];
+      try{
+        const queue=getQueue(serviceID);
+        const fullName=
+        `${req.user.firstName ?? ""} ${req.user.lastName ?? ""}`.trim() ||
+        req.user.email;
+    const joinedAt=new Date().toISOString();
+    const newEntry=
+    {
+      id: store.nextQueueEntryId++,
+      userId,
+      name: fullName,
+      joined: joinedAt,
+      joinedAt,
+      status: "waiting",
+      priority:"normal"
+    };
+      
+    queue.push(newEntry);
+    store.queues[serviceID]=sortByPriority(queue);
+    if(typeof recordQueueJoined==="function"){
+      recordQueueJoined(serviceID, newEntry);
+    }
+    createQueueNotification(serviceID, newEntry,"joined");
+    notifyAlmostReady(serviceID);
 
-    // Insert student in the correct queue position.
-    insertByPriority(queue, entry);
+    const queueUpdated=store.queues[serviceID];
+    const queueData=buildStudentQueuePayload(service,queueUpdated,newEntry,req.user);
 
-    // Record queue history and send notifications.
-    recordQueueJoined(serviceID, entry);
-
-    const position = queue.findIndex(
-        (item) => item.id === entry.id
-    ) + 1;
-
-    const aheadPeople = position - 1;
-    const estWaitMinutes = aheadPeople * service.expectedDuration;
-
+    const suggestion=suggestShorterWait({
+      currentServiceID: serviceID,
+      currentWaitMin: queueData.estWaitMinutes,
+      services:buildServiceWaitList()
+    });
     return res.status(201).json({
-        success: true,
-        message: "Successfully joined queue!",
-        queueData: {
-            queueID: entry.id,
-            entryID: entry.id,
-            userID,
-            userName: entry.name,
-            serviceID,
-            serviceName: service.name,
-            priority: "Standard",
-            joinedAt: joinTime,
-            position,
-            aheadPeople,
-            estWaitMinutes,
-            queueStatus: "waiting"
-        }
+      success:true,
+      message:"Successfully joined queue!",
+      queueData,
+      suggestion,
     });
+  } catch (error) {
+    console.error("Error joining queue:",error);
+    return res.status(500).json({success:false, message: "error with Database joining queue."});
+  }
 });
 
-// POST /api/queue/leave
-// Leave an active service queue.
-router.post("/leave", (req, res) => {
-    const { serviceID } = req.body;
-    const userID = req.user.id;
+router.post("/leave", (req,res)=>{
+ 
+  const {serviceID}=req.body;
+const userId=req.user.id;
 
-    if (!isValidServiceID(serviceID)) {
-        return res.status(400).json({
-            success: false,
-            message: "A valid serviceID is required."
-        });
+if (!Number.isInteger(serviceID) || serviceID <=0)
+{
+  return res.status(400).json({success:false, message: "Error: Could not find service."});
+}
+
+  try{ 
+    const active=findUserActiveQueueEntry(userId);
+    if(!active || active.serviceID !== serviceID)
+    {
+      return res.status(404).json({success:false,message:"Error: Could not find active queue entry"});
     }
-
-    const active = findActiveEntry(userID);
-
-    if (!active || active.serviceID !== serviceID) {
-        return res.status(404).json({
-            success: false,
-            message: "Could not find active queue entry."
-        });
-    }
-
-    const index = active.queue.findIndex(
-        (item) => item.id === active.entry.id
-    );
-
-    const [removed] = active.queue.splice(index, 1);
-
-    // Update the existing history record.
-    recordQueueFinished(serviceID, removed, "left");
-
+    const [removed]=active.queue.splice(active.index,1);
+    recordQueueFinished(serviceID,removed,"left");
+    notifyAlmostReady(serviceID);
     return res.json({
-        success: true,
-        message: "You have left the queue.",
-        removed
+      success:true,
+      message: "You have left the queue.",
+      removed
     });
+  } catch (error){
+    console.error("Error leaving the queue:",error);
+    return res.status(500).json({success:false, message: "Database error leaving the queue."});
+  }
 });
 
-// GET /api/queue/status/:userID
-// Retrieve the authenticated student's queue status.
-router.get("/status/:userID", (req, res) => {
-    const targetUserID = req.params.userID;
-    const userID = req.user.id;
+router.get("/status/:userID",(req,res)=>{
+  
+  const targetUserID=req.params.userID;
 
-    // Students can only view their own queue status.
-    if (
-        targetUserID !== "me" &&
-        targetUserID !== String(userID)
-    ) {
-        return res.status(403).json({
-            success: false,
-            message: "You are not authorized to view this status."
-        });
-    }
+  if (targetUserID !== "me" && targetUserID !== String(req.user.id))
+  {return res.status(403).json({success: false, message:"Error: You are not authorized to view this status."});
+}
 
-    const active = findActiveEntry(userID);
+try{ 
+  const active= findUserActiveQueueEntry(req.user.id);
 
-    if (!active) {
-        return res.json({
-            success: true,
-            inQueue: false,
-            message: "You are not in a queue."
-        });
-    }
-
-    const service = getService(active.serviceID);
-
-    const position = active.queue.findIndex(
-        (item) => item.id === active.entry.id
-    ) + 1;
-
-    const aheadPeople = position - 1;
-    const estWaitMinutes = aheadPeople * service.expectedDuration;
-
+  if(!active)
+  {
     return res.json({
-        success: true,
-        inQueue: true,
-        status: {
-            queueID: active.entry.id,
-            entryID: active.entry.id,
-            userID,
-            userName: active.entry.name,
-            serviceID: active.serviceID,
-            serviceName: service.name,
-            priority: "Standard",
-            joinedAt: active.entry.joinedAt,
-            position,
-            aheadPeople,
-            estWaitMinutes,
-            queueStatus: active.entry.status
-        }
+      success: true,
+      inQueue: false,
+      message: "You are not in a queue."
     });
+  }
+const service=getService(active.serviceID);
+const status= buildStudentQueuePayload(service,active.queue,active.entry,req.user);
+
+const suggestion= suggestShorterWait({
+  currentServiceID:active.serviceID,
+  currentWaitMin: status.estWaitMinutes,
+  services:buildServiceWaitList()
+});
+
+return res.json({
+  success: true,
+  inQueue:true,
+  status,
+  suggestion
+});
+} catch (error){
+  console.error("Error retrieving queue status:",error);
+  return res
+  .status(500)
+  .json({success:false,message:"Database error checking status."});
+}
 });
 
 export default router;
