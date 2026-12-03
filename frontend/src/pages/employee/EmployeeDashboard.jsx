@@ -6,6 +6,7 @@ const getToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Ameri
 function EmployeeDashboard({
   services,
   employeeName,
+  employeeStatus,
   queues,
   appointments,
   selectedService,
@@ -60,8 +61,17 @@ function EmployeeDashboard({
                 selectedService.open ? "status-open" : "status-closed"
               }
             >
-              {selectedService.open ? "open" : "closed"}
+              queue {selectedService.open ? "open" : "closed"}
             </span>
+            {employeeStatus && (
+              <span
+                className={
+                  employeeStatus === "working" ? "status-open" : "status-closed"
+                }
+              >
+                you are {employeeStatus}
+              </span>
+            )}
           </div>
         </div>
 

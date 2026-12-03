@@ -212,6 +212,7 @@ function EmployeeApp() {
     return (
       <EmployeeDashboard
         employeeName={profile?.firstName}
+        employeeStatus={profile?.status}
         services={services}
         queues={queues}
         appointments={appointments}

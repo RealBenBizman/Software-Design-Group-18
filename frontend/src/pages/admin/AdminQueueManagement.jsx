@@ -1,5 +1,12 @@
 import { useEffect } from "react";
 
+// Real queue entries store an ISO time; show it as a local clock time.
+const formatJoined = (joined) =>
+  typeof joined === "string" && joined.includes("T") && !Number.isNaN(Date.parse(joined))
+    ? new Date(joined).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : joined;
+
+
 function AdminQueueManagement({
   services,
   queues,
@@ -105,7 +112,7 @@ function AdminQueueManagement({
               <tr key={student.id}>
                 <td>#{index + 1}</td>
                 <td>{student.name}</td>
-                <td>{student.joined}</td>
+                <td>{formatJoined(student.joined)}</td>
                 <td>
                   <select
                     className="admin-status-select"
@@ -169,7 +176,7 @@ function AdminQueueManagement({
               <span className="admin-student-status">{student.status}</span>
             </div>
 
-            <p>Joined: {student.joined}</p>
+            <p>Joined: {formatJoined(student.joined)}</p>
 
             <select
               className="admin-status-select"

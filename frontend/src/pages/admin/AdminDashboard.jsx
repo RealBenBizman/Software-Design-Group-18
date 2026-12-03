@@ -115,7 +115,7 @@ function AdminDashboard({
         <article className="admin-panel">
           <div className="admin-panel-heading">
             <div>
-              <p className="admin-card-label">today's activity</p>
+              <p className="admin-card-label">queue activity</p>
               <h3>Activity Summary</h3>
             </div>
           </div>

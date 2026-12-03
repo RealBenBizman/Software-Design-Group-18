@@ -4,6 +4,7 @@ import {
   updateUserProfile
 } from "../data/userRepository.js";
 import { store } from "../data/store.js";
+import { saveIssueReport } from "../data/issueReportRepository.js";
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
@@ -183,6 +184,7 @@ router.post("/reports", (req, res) => {
     description: description.trim(), status: "open"
   };
   store.reports.push(report);
+  saveIssueReport(report);
   res.status(201).json(report);
 });
 
