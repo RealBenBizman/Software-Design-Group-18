@@ -97,7 +97,9 @@ function QueueStatus() {
               <div><p>Your Position In Line</p><strong style={{ color: "#000080", fontSize: 28 }}>#{queue.position}</strong>
                 <p>{queue.aheadPeople} people ahead</p></div>
               <div><p>Estimated Wait</p><strong style={{ color: "#0047AB", fontSize: 28 }}>{queue.estWaitMinutes} minutes</strong>
-                <p>Estimates may change.</p></div>
+                <p>{queue.waitPrediction?.source === "history"
+                  ? `Based on ${queue.waitPrediction.sampleSize} recent visit${queue.waitPrediction.sampleSize === 1 ? "" : "s"} (about ${queue.waitPrediction.minutesPerStudent} min per student).`
+                  : "Based on the standard service time. Estimates may change."}</p></div>
             </div>
             <p><strong>Service:</strong> {queue.serviceName}</p>
             <p><strong>Joined:</strong> {queue.joinedAt ? new Date(queue.joinedAt).toLocaleString() : "Time unavailable"}</p>
