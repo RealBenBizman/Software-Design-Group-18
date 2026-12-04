@@ -6,9 +6,11 @@ import {
   createQueueNotification,
   notifyAlmostReady,
   getUserNotifications,
-  markNotificationRead
+  markNotificationRead,
+  NOTIFY_BEFORE_MINUTES
 } from "../src/services/notificationService.js";
 import { recordQueueJoined } from "../src/services/queueActivity.js";
+import { recordQueueHistory } from "../src/services/historyService.js";
 import { createStudent, studentSession } from "./helpers/studentAccount.js";
 
 const countNotifications = db.prepare("SELECT COUNT(*) AS total FROM NotificationHistory");
@@ -34,7 +36,7 @@ describe("notification business logic", () => {
     ]);
   });
 
-  test("only the first two entries receive automatic almost-ready notifications", () => {
+  test("almost-ready alerts go to students within the notification window", () => {
     const first = { ...entry, id: 7001 };
     const second = { ...entry, id: 7002, userId: other.id };
     const third = { ...entry, id: 7003 };
@@ -45,6 +47,40 @@ describe("notification business logic", () => {
     expect(created.map((item) => item.queueEntryId)).toEqual([7001, 7002]);
     expect(allNotifications.all().map((row) => row.queueEntryID)).toEqual([7001, 7002]);
     expect(allNotifications.all().every((row) => row.type === "almost-ready")).toBe(true);
+    expect(created[0].message).toBe("You are next for FAFSA and Application Assistance. Please be ready.");
+    expect(created[1].message).toBe(
+      "Your turn for FAFSA and Application Assistance is about 20 minutes away. Please be ready."
+    );
+  });
+
+  test("a long service only alerts the next student while a quick service alerts further back", () => {
+    store.queues[3] = [{ ...entry, id: 7001 }, { ...entry, id: 7002, userId: other.id }];
+    expect(notifyAlmostReady(3).map((item) => item.queueEntryId)).toEqual([7001]);
+
+    const quick = store.services.find((item) => item.id === 2);
+    const original = quick.expectedDuration;
+    quick.expectedDuration = 5;
+    store.queues[2] = [7003, 7004, 7005, 7006, 7007].map((id, index) => ({
+      ...entry, id, userId: index % 2 === 0 ? student.id : other.id
+    }));
+    const created = notifyAlmostReady(2);
+    quick.expectedDuration = original;
+
+    expect(created.map((item) => item.queueEntryId)).toEqual([7003, 7004, 7005, 7006, 7007]);
+    expect(created.at(-1).message).toContain(`about ${NOTIFY_BEFORE_MINUTES} minutes away`);
+  });
+
+  test("the alert window uses the wait learned from past visits", () => {
+    const hour = 60 * 60 * 1000;
+    const visit = { ...entry, id: 6001, joinedAt: new Date(Date.now() - 2 * hour).toISOString() };
+    recordQueueHistory(2, visit, "served");
+    db.prepare("UPDATE QueueHistory SET endedAt = ? WHERE queueEntryID = ?")
+      .run(new Date(Date.now() - hour).toISOString(), 6001);
+
+    store.queues[2] = [{ ...entry, id: 7001 }, { ...entry, id: 7002, userId: other.id }];
+    const created = notifyAlmostReady(2);
+
+    expect(created.map((item) => item.queueEntryId)).toEqual([7001]);
   });
 
   test("a new arrival at position one receives both required notification types", () => {
@@ -98,7 +134,7 @@ describe("notification business logic", () => {
       queueEntryID: 7001,
       serviceID: 2,
       type: "almost-ready",
-      message: "Your turn for Scholarships and Grants is approaching. Please be ready.",
+      message: "You are next for Scholarships and Grants. Please be ready.",
       status: "sent"
     });
     expect(row.timeStamp).toBe(note.createdAt);

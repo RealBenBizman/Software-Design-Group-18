@@ -1,8 +1,9 @@
 import db from "../data/database.js";
 import { store } from "../data/store.js";
 import { userExists, validateQueueEvent } from "./historyService.js";
+import { predictWait } from "./waitPrediction.js";
 
-export const ALMOST_READY_POSITION = 2;
+export const NOTIFY_BEFORE_MINUTES = 20;
 export const NOTIFICATION_TYPES = ["joined", "almost-ready"];
 
 const selectById = db.prepare(`
@@ -66,7 +67,7 @@ export function createQueueNotification(serviceId, entry, type) {
 
   const message = type === "joined"
     ? `You joined the queue for ${service.name}.`
-    : `Your turn for ${service.name} is approaching. Please be ready.`;
+    : almostReadyMessage(service, serviceId, entry);
 
   const result = insertNotification.run(
     entry.userId,
@@ -80,9 +81,34 @@ export function createQueueNotification(serviceId, entry, type) {
   return toNotification(selectById.get(result.lastInsertRowid));
 }
 
+function minutesUntilTurn(serviceId, entry) {
+  const queue = store.queues[serviceId] || [];
+  const index = queue.findIndex((item) => item.id === entry.id);
+  if (index === -1) {
+    return null;
+  }
+  const prediction = predictWait(serviceId, index + 1);
+  return prediction ? prediction.estimatedWaitMinutes : null;
+}
+
+function almostReadyMessage(service, serviceId, entry) {
+  const minutes = minutesUntilTurn(serviceId, entry);
+  if (minutes === null || minutes === 0) {
+    return `You are next for ${service.name}. Please be ready.`;
+  }
+  return `Your turn for ${service.name} is about ${minutes} minutes away. Please be ready.`;
+}
+
 export function notifyAlmostReady(serviceId) {
   const queue = store.queues[serviceId] || [];
-  return queue.slice(0, ALMOST_READY_POSITION)
+  return queue
+    .filter((entry, index) => {
+      if (index === 0) {
+        return true;
+      }
+      const minutes = minutesUntilTurn(serviceId, entry);
+      return minutes !== null && minutes <= NOTIFY_BEFORE_MINUTES;
+    })
     .map((entry) => createQueueNotification(serviceId, entry, "almost-ready"))
     .filter((notification) => notification !== null);
 }

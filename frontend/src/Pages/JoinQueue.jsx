@@ -109,6 +109,11 @@ return (
             </div>
             <div style={{ textAlign: 'right'}}>
                 <span style={{ fontSize: '15px', fontWeight: 'bold',color:'#0047AB'}}>Estimated wait time: {service.waitMinutes} min</span>
+                <span style={{ display: 'block', fontSize: '12px', color: '#6D8196'}}>
+                    {service.waitSource === 'history'
+                        ? `About ${service.minutesPerStudent} min per student, based on ${service.waitSampleSize} recent visit${service.waitSampleSize === 1 ? '' : 's'}`
+                        : `About ${service.minutesPerStudent} min per student`}
+                </span>
             </div>
             </div>
                 
@@ -137,6 +142,11 @@ return (
                 <p style={{margin:'3px 0'}}><strong>Queue ID:</strong> {queueResult.queueID}</p>
                 <p style={{margin:'3px 0'}}><strong>Position:</strong> {queueResult.position}</p>
                 <p style={{ margin:'3px 0'}}><strong>Estimated Wait Time:</strong> {queueResult.estWaitMinutes} minutes</p>
+                {queueResult.waitPrediction?.source === 'history' && (
+                    <p style={{ margin:'3px 0', fontSize:'13px', color:'#137333'}}>
+                        Estimate adjusted from {queueResult.waitPrediction.sampleSize} recent visit{queueResult.waitPrediction.sampleSize === 1 ? '' : 's'} (about {queueResult.waitPrediction.minutesPerStudent} min per student).
+                    </p>
+                )}
                 <Link to="/queue-status">View Queue Status</Link>
                 </div>
         )}
