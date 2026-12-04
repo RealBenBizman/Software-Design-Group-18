@@ -1,7 +1,7 @@
 import express from "express";
 import {store} from "../data/store.js";
 import { sortByPriority } from "../utils/queueOrder.js";
-import { estimateWait } from "../utils/waitTime.js";
+import { getServiceWaitProfile, predictWait } from "../services/waitPrediction.js";
 import { suggestShorterWait } from "../utils/SuggestService.js";
 import {recordQueueJoined,recordQueueFinished} from "../services/queueActivity.js";
 import {createQueueNotification,notifyAlmostReady} from "../services/notificationService.js";
@@ -44,7 +44,8 @@ return null;
   return store.services.map((svc)=> {
     const queue=store.queues[svc.id] || [];
     const people=queue.length;
-    const waitMinutes=people* (svc.expectedDuration ?? 5);
+    const profile=getServiceWaitProfile(svc.id);
+    const waitMinutes=Math.round(people* (profile?.minutesPerStudent ?? svc.expectedDuration ?? 5));
 
     return{
       ...svc,
@@ -52,6 +53,9 @@ return null;
       serviceName:svc.name,
       people,
       waitMinutes,
+      minutesPerStudent: profile?.minutesPerStudent ?? svc.expectedDuration,
+      waitSampleSize: profile?.sampleSize ?? 0,
+      waitSource: profile?.source ?? "default",
     };
   });
  }
@@ -60,7 +64,8 @@ return null;
   const index=queue.findIndex((item)=>item.id===entry.id);
   const aheadPeople=Math.max(index,0);
   const position=aheadPeople +1;
-  const estWaitMinutes=estimateWait(position,service.expectedDuration);
+  const prediction=predictWait(service.id,position);
+  const estWaitMinutes=prediction.estimatedWaitMinutes;
   const fullName=`${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
 
   return {
@@ -75,6 +80,13 @@ return null;
     position,
     aheadPeople,
     estWaitMinutes,
+    waitPrediction:{
+      minutesPerStudent: prediction.minutesPerStudent,
+      expectedDuration: prediction.expectedDuration,
+      recordedAverage: prediction.recordedAverage,
+      sampleSize: prediction.sampleSize,
+      source: prediction.source
+    },
     queueStatus: entry.status
 
   };

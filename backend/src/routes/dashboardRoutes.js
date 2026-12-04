@@ -11,6 +11,7 @@ import {
   getAssignment,
   countWorkingEmployees
 } from "../data/employeeRepository.js";
+import { countServedVisits } from "../data/reportRepository.js";
 import { estimateWait } from "../utils/waitTime.js";
 
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
@@ -41,6 +42,9 @@ router.get("/admin", requireRole("admin"), (req, res) => {
     employeesWorking: countWorkingEmployees(),
     activity: {
       ...store.activity,
+      // Served visits are saved in QueueHistory, so count them from SQLite.
+      // Appointment counts still come from the in-memory appointment module.
+      studentsServed: countServedVisits(),
       averageWait: studentsWaiting ? Math.round(totalWait / studentsWaiting) : 0
     }
   });

@@ -4,6 +4,7 @@ import { findServiceById } from "../data/serviceRepository.js";
 import { estimateWait } from "../utils/waitTime.js";
 import { recordQueueFinished } from "../services/queueActivity.js";
 import { createQueueNotification, notifyAlmostReady } from "../services/notificationService.js";
+import { updateQueueEntryStatus, syncQueuePositions } from "../data/queueEntryRepository.js";
 
 import { requireAuth, requireRole } from "../middleware/authMiddleware.js";
 import { canManageService } from "../middleware/staffAccess.js";
@@ -137,6 +138,7 @@ router.patch("/:serviceId/users/:userId/status", (req, res) => {
   }
 
   user.status = req.body.status;
+  updateQueueEntryStatus(user.id, user.status);
   if (user.status === "almost ready") {
     createQueueNotification(serviceId, user, "almost-ready");
   }
@@ -166,6 +168,7 @@ router.patch("/:serviceId/reorder", (req, res) => {
 
   const [user] = queue.splice(fromIndex, 1);
   queue.splice(toIndex, 0, user);
+  syncQueuePositions(serviceId);
   notifyAlmostReady(serviceId);
 
   res.json(queue);

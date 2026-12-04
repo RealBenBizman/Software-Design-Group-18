@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { estimateWaitToJoin } from "./waitTime";
 
+// Real queue entries store an ISO time; show it as a local clock time.
+const formatJoined = (joined) =>
+  typeof joined === "string" && joined.includes("T") && !Number.isNaN(Date.parse(joined))
+    ? new Date(joined).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : joined;
+
+
 function QueueManagement({
   services,
   queues,
@@ -135,7 +142,7 @@ function QueueManagement({
               <tr key={student.id}>
                 <td>#{index + 1}</td>
                 <td>{student.name}</td>
-                <td>{student.joined}</td>
+                <td>{formatJoined(student.joined)}</td>
                 <td>
                   {canManage ? (
                     <select
@@ -211,7 +218,7 @@ function QueueManagement({
               <span className="student-status">{student.status}</span>
             </div>
 
-            <p>Joined: {student.joined}</p>
+            <p>Joined: {formatJoined(student.joined)}</p>
 
             {canManage && (
               <>

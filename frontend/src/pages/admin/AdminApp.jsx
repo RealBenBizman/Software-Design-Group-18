@@ -227,8 +227,8 @@ function AdminApp() {
     if (page === "reports") {
       return (
         <Reports
+          services={services}
           reports={reports}
-          activity={activity}
           onUpdateReportStatus={updateReportStatus}
         />
       );

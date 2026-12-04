@@ -239,7 +239,8 @@ test("staff removal records Removed rather than Left or Served", async () => {
 test(
   "a short queue immediately sends joined and almost-ready notifications",
   async () => {
-    await join(3);
+    store.queues[2].pop();
+    await join(2);
 
     const alerts = await student
       .get("/api/notifications")

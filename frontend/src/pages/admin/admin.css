@@ -662,6 +662,76 @@ button:disabled {
   display: none;
 }
 
+/* Reports page */
+.admin-report-stats {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.admin-report-filters {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 16px;
+}
+
+.admin-report-filters select {
+  min-width: 200px;
+}
+
+.admin-report-filters input {
+  border: 1px solid #cad4dd;
+  border-radius: 7px;
+  background: white;
+  color: #1e293b;
+  padding: 8px 10px;
+}
+
+.admin-report-filter-actions {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.admin-report-note,
+.admin-report-muted {
+  color: #6d8196;
+  font-size: 13px;
+}
+
+.admin-report-note {
+  margin: -8px 0 18px;
+}
+
+.admin-panel-heading .admin-report-muted {
+  margin: 6px 0 0;
+}
+
+.admin-report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.admin-report-tabs button {
+  border: 1px solid #cad4dd;
+  border-radius: 999px;
+  background: white;
+  color: #42576a;
+  padding: 9px 16px;
+  font-weight: bold;
+}
+
+.admin-report-tabs .admin-report-tab-active {
+  background: #000080;
+  border-color: #000080;
+  color: white;
+}
+
+.admin-report-total td {
+  background: #f3f7fa;
+  font-weight: bold;
+}
+
 @media (max-width: 1000px) {
   .admin-stats-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -736,9 +806,18 @@ button:disabled {
     align-items: stretch;
   }
 
-  .admin-queue-toolbar select {
+  .admin-queue-toolbar select,
+  .admin-report-filters input {
     min-width: 0;
     width: 100%;
+  }
+
+  .admin-report-filter-actions {
+    margin-left: 0;
+  }
+
+  .admin-report-filter-actions button {
+    flex: 1;
   }
 
   .admin-service-row,
